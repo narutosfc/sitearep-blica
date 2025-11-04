@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="h-full">
+<head>
+    <link rel="icon" href="/favicon.png" type="image/x-icon">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>aRepública Simulador</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Animação da Engrenagem */
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        .animate-spin-slow {
+            animation: spin 20s linear infinite; /* Rotação lenta e contínua */
+        }
+
+        /* Estilos para o Canvas do jogo da cobrinha */
+        #snakeCanvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1; /* Fica no fundo */
+            opacity: 0; /* Começa invisível */
+            transition: opacity 0.5s ease-in-out;
+            pointer-events: none; /* Não interfere com cliques */
+            background-color: rgba(0, 0, 0, 0.5); /* Fundo semi-transparente para o jogo */
+        }
+        #snakeCanvas.active {
+            opacity: 1; /* Fica visível quando ativo */
+            pointer-events: auto; /* Permite interação com o jogo */
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white min-h-screen flex items-center justify-center font-sans p-4 relative overflow-hidden">
+
+    <canvas id="snakeCanvas"></canvas>
+
+    <main class="max-w-lg w-full text-center bg-gray-800 p-8 sm:p-12 rounded-xl shadow-2xl relative z-10">
+        
+        <div class="mb-6">
+            <svg class="w-16 h-16 mx-auto text-yellow-400 animate-spin-slow" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.757.426 1.757 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.757-2.924 1.757-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.757-.426-1.757-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065zM12 15a3 3 0 100-6 3 3 0 000 6z" />
+            </svg>
+        </div>
+
+        <h1 class="text-3xl sm:text-4xl font-bold mb-4">
+            Site em Construção
+        </h1>
+        
+        <p class="text-lg text-gray-300 mb-8">
+            Estamos trabalhando duro para lançar o site oficial do <strong>aRepública Simulador</strong>.
+            Enquanto isso, toda a simulação acontece no nosso Discord!
+        </p>
+        
+        <a href="https://discord.gg/arepublica" 
+           target="_blank" 
+           rel="noopener noreferrer" 
+           class="inline-block w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white text-lg font-semibold py-3 px-8 rounded-lg transition-colors duration-200 shadow-lg transform hover:scale-105">
+            Entrar no Discord
+        </a>
+
+        <p class="text-xs text-gray-500 mt-8 cursor-pointer hover:text-gray-300 transition-colors duration-200" id="easterEggTrigger">
+            Psst... procurando algo mais?
+        </p>
+
+    </main>
+
+    <script>
+        const canvas = document.getElementById('snakeCanvas');
+        const ctx = canvas.getContext('2d');
+        const easterEggTrigger = document.getElementById('easterEggTrigger');
+
+        let isSnakeGameActive = false;
+        let gameLoop; // Variável para armazenar o loop do jogo
+        let initialTextDisplayed = false; // Flag para garantir que o texto inicial só apareça uma vez
+
+        // Redimensiona o canvas para preencher a tela
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            if (isSnakeGameActive) {
+                // Reinicia o jogo se estiver ativo e o canvas for redimensionado
+                clearInterval(gameLoop);
+                startGame();
+            }
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas(); // Chama no carregamento
+
+        // Configurações do jogo da cobrinha
+        const gridSize = 20;
+        let snake = [{ x: 10, y: 10 }];
+        let food = {};
+        let dx = 0; // direção x
+        let dy = 0; // direção y
+        let score = 0;
+        let gameSpeed = 150; // milissegundos
+        let gameOver = false;
+
+        function generateFood() {
+            food = {
+                x: Math.floor(Math.random() * (canvas.width / gridSize)),
+                y: Math.floor(Math.random() * (canvas.height / gridSize))
+            };
+            // Garante que a comida não apareça dentro da cobra
+            snake.forEach(segment => {
+                if (segment.x === food.x && segment.y === food.y) {
+                    generateFood();
+                }
+            });
+        }
+
+        function draw() {
+            if (!isSnakeGameActive) return;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height); // Limpa o canvas
+            
+            // Desenha o fundo da tela de jogo quando o jogo está ativo
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.5)'; // Fundo semi-transparente
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Desenha a cobra
+            ctx.fillStyle = 'lime';
+            snake.forEach(segment => {
+                ctx.fillRect(segment.x * gridSize, segment.y * gridSize, gridSize - 1, gridSize - 1);
+            });
+
+            // Desenha a comida
+            ctx.fillStyle = 'red';
+            ctx.fillRect(food.x * gridSize, food.y * gridSize, gridSize - 1, gridSize - 1);
+
+            // Desenha a pontuação
+            ctx.fillStyle = 'white';
+            ctx.font = '20px Arial';
+            ctx.textAlign = 'left';
+            ctx.fillText('Pontos: ' + score, 10, 30);
+
+            if (gameOver) {
+                ctx.fillStyle = 'white';
+                ctx.font = '40px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText('Game Over!', canvas.width / 2, canvas.height / 2 - 20);
+                ctx.font = '25px Arial';
+                ctx.fillText('Clique para reiniciar', canvas.width / 2, canvas.height / 2 + 20);
+            }
+        }
+
+        function moveSnake() {
+            if (!isSnakeGameActive || gameOver) return;
+
+            const head = { x: snake[0].x + dx, y: snake[0].y + dy };
+
+            // Verifica colisões com paredes
+            if (head.x < 0 || head.x >= canvas.width / gridSize ||
+                head.y < 0 || head.y >= canvas.height / gridSize) {
+                gameOver = true;
+                return;
+            }
+
+            // Verifica colisões com o próprio corpo
+            for (let i = 1; i < snake.length; i++) {
+                if (head.x === snake[i].x && head.y === snake[i].y) {
+                    gameOver = true;
+                    return;
+                }
+            }
+
+            snake.unshift(head); // Adiciona nova cabeça
+
+            // Se comeu a comida
+            if (head.x === food.x && head.y === food.y) {
+                score++;
+                generateFood();
+                // Opcional: aumentar a velocidade
+                // if (gameSpeed > 50) gameSpeed -= 5;
+                // clearInterval(gameLoop);
+                // gameLoop = setInterval(gameTick, gameSpeed);
+            } else {
+                snake.pop(); // Remove a cauda
+            }
+        }
+
+        function gameTick() {
+            if (gameOver) {
+                clearInterval(gameLoop);
+                return;
+            }
+            moveSnake();
+            draw();
+        }
+
+        function handleKeyPress(event) {
+            if (!isSnakeGameActive || gameOver) return;
+
+            const keyPressed = event.key;
+            const goingUp = dy === -1;
+            const goingDown = dy === 1;
+            const goingLeft = dx === -1;
+            const goingRight = dx === 1;
+
+            if (keyPressed === 'ArrowLeft' && !goingRight) { dx = -1; dy = 0; }
+            if (keyPressed === 'ArrowUp' && !goingDown) { dx = 0; dy = -1; }
+            if (keyPressed === 'ArrowRight' && !goingLeft) { dx = 1; dy = 0; }
+            if (keyPressed === 'ArrowDown' && !goingUp) { dx = 0; dy = 1; }
+        }
+
+        function startGame() {
+            gameOver = false;
+            snake = [{ x: 10, y: 10 }];
+            dx = 1; // Começa movendo para a direita
+            dy = 0;
+            score = 0;
+            generateFood();
+            gameLoop = setInterval(gameTick, gameSpeed);
+            draw(); // Desenha o estado inicial
+        }
+
+        function toggleSnakeGame() {
+            isSnakeGameActive = !isSnakeGameActive;
+            canvas.classList.toggle('active', isSnakeGameActive);
+
+            if (isSnakeGameActive) {
+                resizeCanvas(); // Garante que o canvas esteja do tamanho certo
+                if (!initialTextDisplayed) { // Exibe o texto inicial apenas uma vez
+                    ctx.fillStyle = 'white';
+                    ctx.font = '30px Arial';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('Use as setas para jogar!', canvas.width / 2, canvas.height / 2 - 40);
+                    ctx.fillText('Clique para iniciar o jogo', canvas.width / 2, canvas.height / 2 + 10);
+                    initialTextDisplayed = true;
+                } else {
+                    startGame(); // Inicia o jogo diretamente se já mostrou o texto
+                }
+            } else {
+                clearInterval(gameLoop);
+                ctx.clearRect(0, 0, canvas.width, canvas.height); // Limpa o canvas
+            }
+        }
+
+        // Event listener para ativar/desativar o jogo
+        easterEggTrigger.addEventListener('click', () => {
+            toggleSnakeGame();
+            if (isSnakeGameActive) {
+                easterEggTrigger.textContent = 'Clique aqui para esconder o jogo';
+            } else {
+                easterEggTrigger.textContent = 'Psst... procurando algo mais?';
+            }
+        });
+
+        // Event listener para reiniciar o jogo ao clicar no canvas se Game Over
+        canvas.addEventListener('click', () => {
+            if (isSnakeGameActive && gameOver) {
+                startGame();
+            } else if (isSnakeGameActive && !initialTextDisplayed) {
+                // Se clicou antes de mover, inicia o jogo
+                startGame();
+            }
+        });
+
+
+        // Event listener para as setas do teclado
+        document.addEventListener('keydown', handleKeyPress);
+
+    </script>
+
+</body>
+</html>
